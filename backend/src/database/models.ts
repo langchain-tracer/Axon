@@ -147,6 +147,37 @@ export class TraceModel {
   }
 
   /**
+   * List traces with per-trace cost and node-count rolled up in the same
+   * query. Replaces the N+1 pattern of one extra nodes query per trace when
+   * building the trace list.
+   */
+  static listWithRollup(
+    options: TraceFilter & { limit?: number; offset?: number }
+  ): Array<Trace & { rollupCost: number; rollupNodes: number }> {
+    const where = buildTraceWhere(options, "t");
+    const rows = db.query<any>(
+      `SELECT t.*,
+              COALESCE(SUM(n.cost), 0) AS rollup_cost,
+              COUNT(n.id) AS rollup_nodes
+       FROM traces t
+       LEFT JOIN nodes n ON n.trace_id = t.id
+       ${where.sql}
+       GROUP BY t.id
+       ORDER BY t.created_at DESC, t.rowid DESC
+       LIMIT ? OFFSET ?`,
+      [...where.params, options.limit ?? -1, options.offset ?? 0]
+    );
+
+    return rows.map((row) => ({
+      ...row,
+      rollupCost: row.rollup_cost ?? 0,
+      rollupNodes: row.rollup_nodes ?? 0,
+      metadata: row.metadata ? JSON.parse(row.metadata) : {},
+      createdAt: new Date(row.created_at)
+    }));
+  }
+
+  /**
    * Count traces matching the same filters as list() — the real total for
    * pagination, independent of the returned page size.
    */

@@ -29,17 +29,18 @@ type FlowEdge = {
 
 /** List traces (optionally by project) enhanced with cost + node count. */
 export function listTraces(project?: string) {
-  const traces = project
-    ? TraceModel.list({ projectName: project, limit: 100, offset: 0 })
-    : TraceModel.list({ limit: 100, offset: 0 });
+  // Cost + node count come rolled up from the main query; the only remaining
+  // per-trace query is the small early-nodes read for the description.
+  const traces = TraceModel.listWithRollup({
+    projectName: project,
+    limit: 100,
+    offset: 0,
+  });
 
   if (!traces) return { traces: [], total: 0 };
 
   // DB rows are snake_case; normalize to the camelCase shape the dashboard expects.
   const enhancedTraces = traces.map((trace: any) => {
-    const nodes = db.query("SELECT cost, type FROM nodes WHERE trace_id = ?", [trace.id]);
-    const totalCost = nodes.reduce((sum: number, node: any) => sum + (node.cost || 0), 0);
-
     // Extract a human-readable description from span prompts across the first few nodes
     let description = "";
     let spanName = "";
@@ -125,8 +126,8 @@ export function listTraces(project?: string) {
       status: trace.status,
       startTime: trace.start_time ?? trace.startTime,
       endTime: trace.end_time ?? trace.endTime,
-      cost: totalCost,
-      nodeCount: nodes.length,
+      cost: trace.rollupCost,
+      nodeCount: trace.rollupNodes,
     };
   });
 
