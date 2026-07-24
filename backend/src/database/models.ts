@@ -5,6 +5,41 @@
 import { db } from "./connection.js";
 import { Trace, Node, Edge } from "../types/index.js";
 
+/** Filters shared by TraceModel.list / listWithRollup / count. */
+export interface TraceFilter {
+  projectName?: string;
+  status?: string;
+  /** Only traces with start_time >= since (epoch ms). */
+  since?: number;
+  /** Only traces with start_time <= until (epoch ms). */
+  until?: number;
+}
+
+function buildTraceWhere(filter: TraceFilter, alias = ""): { sql: string; params: any[] } {
+  const col = (name: string) => (alias ? `${alias}.${name}` : name);
+  const clauses: string[] = [];
+  const params: any[] = [];
+
+  if (filter.projectName) {
+    clauses.push(`${col("project_name")} = ?`);
+    params.push(filter.projectName);
+  }
+  if (filter.status) {
+    clauses.push(`${col("status")} = ?`);
+    params.push(filter.status);
+  }
+  if (filter.since !== undefined) {
+    clauses.push(`${col("start_time")} >= ?`);
+    params.push(filter.since);
+  }
+  if (filter.until !== undefined) {
+    clauses.push(`${col("start_time")} <= ?`);
+    params.push(filter.until);
+  }
+
+  return { sql: clauses.length ? ` WHERE ${clauses.join(" AND ")}` : "", params };
+}
+
 export class TraceModel {
   /**
    * Create a new trace
@@ -85,31 +120,21 @@ export class TraceModel {
   }
 
   /**
-   * List traces
+   * List traces (newest first). Supports filtering by project, status and
+   * start-time range, plus limit/offset pagination.
    */
-  static list(options: {
-    projectName?: string;
-    limit?: number;
-    offset?: number;
-  }): Trace[] {
-    let query = "SELECT * FROM traces";
-    const params: any[] = [];
+  static list(options: TraceFilter & { limit?: number; offset?: number }): Trace[] {
+    const where = buildTraceWhere(options);
+    let query = `SELECT * FROM traces${where.sql}`;
+    const params: any[] = [...where.params];
 
-    if (options.projectName) {
-      query += " WHERE project_name = ?";
-      params.push(options.projectName);
-    }
+    // rowid tiebreak keeps pagination stable when created_at collides.
+    query += " ORDER BY created_at DESC, rowid DESC";
 
-    query += " ORDER BY created_at DESC";
-
-    if (options.limit) {
-      query += " LIMIT ?";
-      params.push(options.limit);
-    }
-
-    if (options.offset) {
-      query += " OFFSET ?";
-      params.push(options.offset);
+    if (options.limit !== undefined || options.offset !== undefined) {
+      // SQLite requires LIMIT before OFFSET; -1 means "no limit".
+      query += " LIMIT ? OFFSET ?";
+      params.push(options.limit ?? -1, options.offset ?? 0);
     }
 
     const rows = db.query<any>(query, params);
@@ -119,6 +144,19 @@ export class TraceModel {
       metadata: row.metadata ? JSON.parse(row.metadata) : {},
       createdAt: new Date(row.created_at)
     }));
+  }
+
+  /**
+   * Count traces matching the same filters as list() — the real total for
+   * pagination, independent of the returned page size.
+   */
+  static count(filter: TraceFilter = {}): number {
+    const where = buildTraceWhere(filter);
+    const row = db.get<{ n: number }>(
+      `SELECT COUNT(*) AS n FROM traces${where.sql}`,
+      where.params
+    );
+    return row?.n ?? 0;
   }
 }
 
