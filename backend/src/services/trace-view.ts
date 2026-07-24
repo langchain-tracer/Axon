@@ -27,17 +27,42 @@ type FlowEdge = {
   animated: boolean;
 };
 
-/** List traces (optionally by project) enhanced with cost + node count. */
-export function listTraces(project?: string) {
+export interface ListTracesOptions {
+  project?: string;
+  status?: string;
+  /** Only traces started at/after this epoch-ms timestamp. */
+  since?: number;
+  /** Only traces started at/before this epoch-ms timestamp. */
+  until?: number;
+  limit?: number;
+  offset?: number;
+}
+
+const DEFAULT_LIST_LIMIT = 50;
+const MAX_LIST_LIMIT = 200;
+
+/** List traces enhanced with cost + node count, paginated and filterable. */
+export function listTraces(options: ListTracesOptions = {}) {
+  const limit = Math.min(
+    Math.max(Math.trunc(options.limit ?? DEFAULT_LIST_LIMIT), 1),
+    MAX_LIST_LIMIT,
+  );
+  const offset = Math.max(Math.trunc(options.offset ?? 0), 0);
+  const filter = {
+    projectName: options.project,
+    status: options.status,
+    since: options.since,
+    until: options.until,
+  };
+
+  // Real total across the whole filtered set, not the length of this page.
+  const total = TraceModel.count(filter);
+
   // Cost + node count come rolled up from the main query; the only remaining
   // per-trace query is the small early-nodes read for the description.
-  const traces = TraceModel.listWithRollup({
-    projectName: project,
-    limit: 100,
-    offset: 0,
-  });
+  const traces = TraceModel.listWithRollup({ ...filter, limit, offset });
 
-  if (!traces) return { traces: [], total: 0 };
+  if (!traces) return { traces: [], total, limit, offset };
 
   // DB rows are snake_case; normalize to the camelCase shape the dashboard expects.
   const enhancedTraces = traces.map((trace: any) => {
@@ -131,7 +156,7 @@ export function listTraces(project?: string) {
     };
   });
 
-  return { traces: enhancedTraces, total: enhancedTraces.length };
+  return { traces: enhancedTraces, total, limit, offset };
 }
 
 /**

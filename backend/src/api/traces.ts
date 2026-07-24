@@ -17,7 +17,7 @@ export const tracesRouter = Router();
 /** GET /api/traces - list all traces (optionally filtered by ?project=) */
 tracesRouter.get("/traces", (req, res) => {
   try {
-    res.json(listTraces(req.query.project as string | undefined));
+    res.json(listTraces({ project: req.query.project as string | undefined }));
   } catch (error) {
     console.error("Error listing traces:", error);
     res.status(500).json({ error: "Failed to list traces", message: (error as Error).message });
