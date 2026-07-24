@@ -331,21 +331,32 @@ export function getTraceEvents(traceId: string) {
   }));
 }
 
-/** Aggregate statistics across all traces. */
+/** Aggregate statistics across all traces, computed in SQL (no row cap). */
 export function getStats() {
-  const traces = TraceModel.list({ limit: 1000, offset: 0 });
-  const totalCost = traces.reduce((sum, t) => sum + (t.totalCost || 0), 0);
-  const totalNodes = traces.reduce((sum, t) => sum + (t.totalNodes || 0), 0);
+  const traceAgg = db.get<any>(
+    `SELECT COUNT(*) AS total,
+            COALESCE(SUM(CASE WHEN status = 'complete' THEN 1 ELSE 0 END), 0) AS completed,
+            COALESCE(SUM(CASE WHEN status = 'running' THEN 1 ELSE 0 END), 0) AS running,
+            COALESCE(SUM(CASE WHEN status = 'error' THEN 1 ELSE 0 END), 0) AS failed
+     FROM traces`,
+  );
+  const nodeAgg = db.get<any>(
+    "SELECT COALESCE(SUM(cost), 0) AS totalCost, COUNT(*) AS totalNodes FROM nodes",
+  );
+
+  const totalTraces = traceAgg?.total ?? 0;
+  const totalCost = nodeAgg?.totalCost ?? 0;
+  const totalNodes = nodeAgg?.totalNodes ?? 0;
 
   return {
-    totalTraces: traces.length,
-    completedTraces: traces.filter((t) => t.status === "complete").length,
-    runningTraces: traces.filter((t) => t.status === "running").length,
-    failedTraces: traces.filter((t) => t.status === "error").length,
+    totalTraces,
+    completedTraces: traceAgg?.completed ?? 0,
+    runningTraces: traceAgg?.running ?? 0,
+    failedTraces: traceAgg?.failed ?? 0,
     totalCost,
     totalNodes,
-    averageCostPerTrace: traces.length > 0 ? totalCost / traces.length : 0,
-    averageNodesPerTrace: traces.length > 0 ? totalNodes / traces.length : 0,
+    averageCostPerTrace: totalTraces > 0 ? totalCost / totalTraces : 0,
+    averageNodesPerTrace: totalTraces > 0 ? totalNodes / totalTraces : 0,
   };
 }
 
