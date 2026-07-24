@@ -31,7 +31,11 @@ const T = {
 };
 
 export default function App() {
-  const { traces, refresh: refreshList } = useTraces();
+  const {
+    traces, total, refresh: refreshList,
+    hasMore, loadingMore, loadMore,
+    status, setStatus, timeRange, setTimeRange,
+  } = useTraces();
   const [selectedTraceId, setSelectedTraceId] = useState<string | null>(null);
   const { detail, refresh: refreshDetail } = useTraceDetail(selectedTraceId);
   const [tab, setTab] = useState('transcript');
@@ -136,7 +140,13 @@ export default function App() {
 
       {/* ── BODY ── */}
       <div style={{ display: 'flex', flex: 1, overflow: 'hidden' }}>
-        <TraceList traces={traces} selectedId={selectedTraceId} onSelect={selectTrace} />
+        <TraceList
+          traces={traces} total={total}
+          selectedId={selectedTraceId} onSelect={selectTrace}
+          status={status} onStatusChange={setStatus}
+          timeRange={timeRange} onTimeRangeChange={setTimeRange}
+          hasMore={hasMore} loadingMore={loadingMore} onLoadMore={loadMore}
+        />
 
         <div style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden', minWidth: 0 }}>
           {!detail ? (
