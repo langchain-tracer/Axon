@@ -360,18 +360,23 @@ export function getStats() {
   };
 }
 
-/** Per-project rollup (trace count, cost, last activity). */
+/** Per-project rollup (trace count, cost, last activity), computed in SQL. */
 export function getProjects() {
-  const traces = TraceModel.list({ limit: 1000, offset: 0 });
-  const projects = [...new Set(traces.map((t) => t.projectName || "default"))];
+  const rows = db.query<any>(
+    `SELECT t.project_name AS name,
+            COUNT(DISTINCT t.id) AS traceCount,
+            COALESCE(SUM(n.cost), 0) AS totalCost,
+            MAX(t.start_time) AS lastActivity
+     FROM traces t
+     LEFT JOIN nodes n ON n.trace_id = t.id
+     GROUP BY t.project_name
+     ORDER BY lastActivity DESC`,
+  );
 
-  return projects.map((project) => {
-    const projectTraces = traces.filter((t) => (t.projectName || "default") === project);
-    return {
-      name: project,
-      traceCount: projectTraces.length,
-      totalCost: projectTraces.reduce((sum, t) => sum + (t.totalCost || 0), 0),
-      lastActivity: Math.max(...projectTraces.map((t) => t.startTime)),
-    };
-  });
+  return rows.map((row) => ({
+    name: row.name || "default",
+    traceCount: row.traceCount,
+    totalCost: row.totalCost,
+    lastActivity: row.lastActivity,
+  }));
 }
