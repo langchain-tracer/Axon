@@ -7,6 +7,13 @@
       "runtimeArgs": ["run", "dev:dashboard"],
       "port": 5173,
       "autoPort": true
+    },
+    {
+      "name": "axon-backend",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["run", "dev:backend"],
+      "port": 4000,
+      "autoPort": true
     }
   ]
 }
