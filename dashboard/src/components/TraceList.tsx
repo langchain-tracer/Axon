@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import type { TraceSummary } from '../types';
+import type { StatusFilter, TimeRange } from '../hooks/useTraces';
 import { formatCost, formatDuration, formatTokens } from '../lib/format';
 
 const T = {
@@ -20,21 +21,50 @@ function statusStyle(status: string) {
 
 function fmt(ms: number) { return formatDuration(ms); }
 
+const STATUS_FILTERS: { id: StatusFilter; label: string }[] = [
+  { id: 'all',      label: 'All'       },
+  { id: 'complete', label: 'Completed' },
+  { id: 'running',  label: 'Running'   },
+  { id: 'error',    label: 'Error'     },
+];
+
+const TIME_RANGES: { id: TimeRange; label: string }[] = [
+  { id: 'all', label: 'All time' },
+  { id: '1h',  label: 'Last hour' },
+  { id: '24h', label: 'Last 24h' },
+  { id: '7d',  label: 'Last 7 days' },
+  { id: '30d', label: 'Last 30 days' },
+];
+
 export function TraceList({
-  traces, selectedId, onSelect,
+  traces, total, selectedId, onSelect,
+  status, onStatusChange, timeRange, onTimeRangeChange,
+  hasMore, loadingMore, onLoadMore,
 }: {
   traces: TraceSummary[];
+  total: number;
   selectedId: string | null;
   onSelect: (id: string) => void;
+  status: StatusFilter;
+  onStatusChange: (s: StatusFilter) => void;
+  timeRange: TimeRange;
+  onTimeRangeChange: (r: TimeRange) => void;
+  hasMore: boolean;
+  loadingMore: boolean;
+  onLoadMore: () => void;
 }) {
   const [query, setQuery] = useState('');
 
+  // Quick client-side search over the loaded window: id, project, span name
+  // and the derived description (which only exists after the page is loaded).
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!q) return traces;
     return traces.filter(t =>
       t.id.toLowerCase().includes(q) ||
-      (t.projectName ?? '').toLowerCase().includes(q),
+      (t.projectName ?? '').toLowerCase().includes(q) ||
+      (t.name ?? '').toLowerCase().includes(q) ||
+      (t.description ?? '').toLowerCase().includes(q),
     );
   }, [traces, query]);
 
@@ -65,6 +95,46 @@ export function TraceList({
             }}
           />
         </div>
+
+        {/* Status filter chips */}
+        <div style={{ display: 'flex', gap: 4, marginTop: 8, flexWrap: 'wrap' }}>
+          {STATUS_FILTERS.map(f => {
+            const active = f.id === status;
+            return (
+              <button
+                key={f.id}
+                onClick={() => onStatusChange(f.id)}
+                style={{
+                  fontSize: 10, fontWeight: 600, padding: '3px 8px',
+                  borderRadius: 99, cursor: 'pointer',
+                  background: active ? 'rgba(59,130,246,0.15)' : T.bg,
+                  border: `1px solid ${active ? '#3b82f6' : T.border}`,
+                  color: active ? '#93c5fd' : T.muted,
+                  fontFamily: "'Space Grotesk', system-ui, sans-serif",
+                }}
+              >
+                {f.label}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Time range */}
+        <select
+          value={timeRange}
+          onChange={e => onTimeRangeChange(e.target.value as TimeRange)}
+          style={{
+            width: '100%', marginTop: 8, background: T.bg,
+            border: `1px solid ${T.border}`, borderRadius: 5,
+            padding: '5px 8px', fontSize: 11, color: T.muted,
+            outline: 'none', cursor: 'pointer',
+            fontFamily: "'Space Grotesk', system-ui, sans-serif",
+          }}
+        >
+          {TIME_RANGES.map(r => (
+            <option key={r.id} value={r.id}>{r.label}</option>
+          ))}
+        </select>
       </div>
 
       {/* Label row */}
@@ -76,7 +146,7 @@ export function TraceList({
           Traces
         </span>
         <span style={{ fontSize: 10, color: T.vfaint, fontFamily: "'JetBrains Mono', monospace" }}>
-          {filtered.length}
+          {query ? `${filtered.length} of ${total}` : `${traces.length} of ${total}`}
         </span>
       </div>
 
@@ -200,6 +270,24 @@ export function TraceList({
             </div>
           );
         })}
+
+        {/* Load more */}
+        {hasMore && (
+          <button
+            onClick={onLoadMore}
+            disabled={loadingMore}
+            style={{
+              margin: '10px 12px', padding: '7px 0',
+              background: T.bg, border: `1px solid ${T.border}`,
+              borderRadius: 5, cursor: loadingMore ? 'default' : 'pointer',
+              fontSize: 11, fontWeight: 600, color: loadingMore ? T.vfaint : '#93c5fd',
+              fontFamily: "'Space Grotesk', system-ui, sans-serif",
+              flexShrink: 0,
+            }}
+          >
+            {loadingMore ? 'Loading…' : `Load more (${total - traces.length} older)`}
+          </button>
+        )}
       </div>
     </div>
   );

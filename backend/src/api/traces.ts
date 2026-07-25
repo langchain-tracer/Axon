@@ -14,10 +14,43 @@ import {
 
 export const tracesRouter = Router();
 
-/** GET /api/traces - list all traces (optionally filtered by ?project=) */
+const TRACE_STATUSES = new Set(["running", "complete", "error"]);
+
+function intParam(value: unknown): number | undefined {
+  if (typeof value !== "string") return undefined;
+  const n = Number.parseInt(value, 10);
+  return Number.isFinite(n) ? n : undefined;
+}
+
+function stringParam(value: unknown): string | undefined {
+  return typeof value === "string" && value.length > 0 ? value : undefined;
+}
+
+/**
+ * GET /api/traces - list traces.
+ * Query params: ?project= ?status=running|complete|error ?since= ?until=
+ * (epoch ms) ?limit= (default 50, max 200) ?offset=
+ */
 tracesRouter.get("/traces", (req, res) => {
   try {
-    res.json(listTraces(req.query.project as string | undefined));
+    const status = stringParam(req.query.status);
+    if (status && !TRACE_STATUSES.has(status)) {
+      return res.status(400).json({
+        error: "Invalid status",
+        message: `status must be one of: ${[...TRACE_STATUSES].join(", ")}`,
+      });
+    }
+
+    res.json(
+      listTraces({
+        project: stringParam(req.query.project),
+        status,
+        since: intParam(req.query.since),
+        until: intParam(req.query.until),
+        limit: intParam(req.query.limit),
+        offset: intParam(req.query.offset),
+      }),
+    );
   } catch (error) {
     console.error("Error listing traces:", error);
     res.status(500).json({ error: "Failed to list traces", message: (error as Error).message });

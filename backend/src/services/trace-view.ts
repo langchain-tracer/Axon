@@ -27,19 +27,45 @@ type FlowEdge = {
   animated: boolean;
 };
 
-/** List traces (optionally by project) enhanced with cost + node count. */
-export function listTraces(project?: string) {
-  const traces = project
-    ? TraceModel.list({ projectName: project, limit: 100, offset: 0 })
-    : TraceModel.list({ limit: 100, offset: 0 });
+export interface ListTracesOptions {
+  project?: string;
+  status?: string;
+  /** Only traces started at/after this epoch-ms timestamp. */
+  since?: number;
+  /** Only traces started at/before this epoch-ms timestamp. */
+  until?: number;
+  limit?: number;
+  offset?: number;
+}
 
-  if (!traces) return { traces: [], total: 0 };
+const DEFAULT_LIST_LIMIT = 50;
+const MAX_LIST_LIMIT = 200;
+
+/** List traces enhanced with cost + node count, paginated and filterable. */
+export function listTraces(options: ListTracesOptions = {}) {
+  const limit = Math.min(
+    Math.max(Math.trunc(options.limit ?? DEFAULT_LIST_LIMIT), 1),
+    MAX_LIST_LIMIT,
+  );
+  const offset = Math.max(Math.trunc(options.offset ?? 0), 0);
+  const filter = {
+    projectName: options.project,
+    status: options.status,
+    since: options.since,
+    until: options.until,
+  };
+
+  // Real total across the whole filtered set, not the length of this page.
+  const total = TraceModel.count(filter);
+
+  // Cost + node count come rolled up from the main query; the only remaining
+  // per-trace query is the small early-nodes read for the description.
+  const traces = TraceModel.listWithRollup({ ...filter, limit, offset });
+
+  if (!traces) return { traces: [], total, limit, offset };
 
   // DB rows are snake_case; normalize to the camelCase shape the dashboard expects.
   const enhancedTraces = traces.map((trace: any) => {
-    const nodes = db.query("SELECT cost, type FROM nodes WHERE trace_id = ?", [trace.id]);
-    const totalCost = nodes.reduce((sum: number, node: any) => sum + (node.cost || 0), 0);
-
     // Extract a human-readable description from span prompts across the first few nodes
     let description = "";
     let spanName = "";
@@ -125,12 +151,12 @@ export function listTraces(project?: string) {
       status: trace.status,
       startTime: trace.start_time ?? trace.startTime,
       endTime: trace.end_time ?? trace.endTime,
-      cost: totalCost,
-      nodeCount: nodes.length,
+      cost: trace.rollupCost,
+      nodeCount: trace.rollupNodes,
     };
   });
 
-  return { traces: enhancedTraces, total: enhancedTraces.length };
+  return { traces: enhancedTraces, total, limit, offset };
 }
 
 /**
@@ -305,36 +331,52 @@ export function getTraceEvents(traceId: string) {
   }));
 }
 
-/** Aggregate statistics across all traces. */
+/** Aggregate statistics across all traces, computed in SQL (no row cap). */
 export function getStats() {
-  const traces = TraceModel.list({ limit: 1000, offset: 0 });
-  const totalCost = traces.reduce((sum, t) => sum + (t.totalCost || 0), 0);
-  const totalNodes = traces.reduce((sum, t) => sum + (t.totalNodes || 0), 0);
+  const traceAgg = db.get<any>(
+    `SELECT COUNT(*) AS total,
+            COALESCE(SUM(CASE WHEN status = 'complete' THEN 1 ELSE 0 END), 0) AS completed,
+            COALESCE(SUM(CASE WHEN status = 'running' THEN 1 ELSE 0 END), 0) AS running,
+            COALESCE(SUM(CASE WHEN status = 'error' THEN 1 ELSE 0 END), 0) AS failed
+     FROM traces`,
+  );
+  const nodeAgg = db.get<any>(
+    "SELECT COALESCE(SUM(cost), 0) AS totalCost, COUNT(*) AS totalNodes FROM nodes",
+  );
+
+  const totalTraces = traceAgg?.total ?? 0;
+  const totalCost = nodeAgg?.totalCost ?? 0;
+  const totalNodes = nodeAgg?.totalNodes ?? 0;
 
   return {
-    totalTraces: traces.length,
-    completedTraces: traces.filter((t) => t.status === "complete").length,
-    runningTraces: traces.filter((t) => t.status === "running").length,
-    failedTraces: traces.filter((t) => t.status === "error").length,
+    totalTraces,
+    completedTraces: traceAgg?.completed ?? 0,
+    runningTraces: traceAgg?.running ?? 0,
+    failedTraces: traceAgg?.failed ?? 0,
     totalCost,
     totalNodes,
-    averageCostPerTrace: traces.length > 0 ? totalCost / traces.length : 0,
-    averageNodesPerTrace: traces.length > 0 ? totalNodes / traces.length : 0,
+    averageCostPerTrace: totalTraces > 0 ? totalCost / totalTraces : 0,
+    averageNodesPerTrace: totalTraces > 0 ? totalNodes / totalTraces : 0,
   };
 }
 
-/** Per-project rollup (trace count, cost, last activity). */
+/** Per-project rollup (trace count, cost, last activity), computed in SQL. */
 export function getProjects() {
-  const traces = TraceModel.list({ limit: 1000, offset: 0 });
-  const projects = [...new Set(traces.map((t) => t.projectName || "default"))];
+  const rows = db.query<any>(
+    `SELECT t.project_name AS name,
+            COUNT(DISTINCT t.id) AS traceCount,
+            COALESCE(SUM(n.cost), 0) AS totalCost,
+            MAX(t.start_time) AS lastActivity
+     FROM traces t
+     LEFT JOIN nodes n ON n.trace_id = t.id
+     GROUP BY t.project_name
+     ORDER BY lastActivity DESC`,
+  );
 
-  return projects.map((project) => {
-    const projectTraces = traces.filter((t) => (t.projectName || "default") === project);
-    return {
-      name: project,
-      traceCount: projectTraces.length,
-      totalCost: projectTraces.reduce((sum, t) => sum + (t.totalCost || 0), 0),
-      lastActivity: Math.max(...projectTraces.map((t) => t.startTime)),
-    };
-  });
+  return rows.map((row) => ({
+    name: row.name || "default",
+    traceCount: row.traceCount,
+    totalCost: row.totalCost,
+    lastActivity: row.lastActivity,
+  }));
 }
