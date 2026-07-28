@@ -68,15 +68,15 @@ This launches the backend server and opens the dashboard in your browser. By def
 
 **Point your application at Axon**
 
-For Node.js applications using `@axon-ai/langchain-tracer`:
+For Node.js applications using OpenLLMetry:
 
 ```bash
-npm install @axon-ai/langchain-tracer
+npm install @traceloop/node-server-sdk
 ```
 
 ```js
-import { createAutoTracer } from '@axon-ai/langchain-tracer';
-createAutoTracer({ endpoint: 'http://localhost:4000' });
+import * as traceloop from '@traceloop/node-server-sdk';
+traceloop.initialize({ baseUrl: 'http://localhost:4000' });
 ```
 
 For Python applications using OpenLLMetry:

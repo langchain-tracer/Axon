@@ -17,7 +17,7 @@ This dashboard is typically launched and managed via the `@axon-ai/cli` tool, pr
 
 ## 🚀 Getting Started (via Axon CLI)
 
-The Axon Dashboard is part of the Axon developer tool and is best used in conjunction with the `@axon-ai/cli` and `@axon-ai/langchain-tracer` packages.
+The Axon Dashboard is part of the Axon developer tool and is best used in conjunction with the `@axon-ai/cli` package and standard OpenTelemetry instrumentation.
 
 ### 1. Install the Axon CLI
 
@@ -46,9 +46,9 @@ axon-ai start
 
 This command will automatically open the Axon Dashboard in your web browser, usually at `http://localhost:5173`. It also starts the necessary backend service (provided by `@axon-ai/backend`) that receives trace data.
 
-### 4. Integrate the Tracer
+### 4. Instrument Your Application
 
-Ensure you have integrated `@axon-ai/langchain-tracer` into your LangChain application to send data to the Axon backend. Refer to the `@axon-ai/langchain-tracer` README for detailed instructions.
+Point standard OpenTelemetry instrumentation (e.g. OpenLLMetry or OpenInference) at the Axon backend's OTLP endpoint to send trace data. See the main Axon README for setup snippets.
 
 ### 5. Run Your Application
 

@@ -74,12 +74,12 @@ Traceloop.init(
         <div style={{ height: 10 }} />
 
         {/* Node.js */}
-        <CodeBlock lang="Node.js · @axon-ai/langchain-tracer" code={`import { AxonTracer } from "@axon-ai/langchain-tracer";
+        <CodeBlock lang="Node.js · @traceloop/node-server-sdk" code={`import * as traceloop from "@traceloop/node-server-sdk";
 
-const tracer = new AxonTracer({
+traceloop.initialize({
   baseUrl: "http://${window.location.host}",
 });
-// Pass tracer.callbacks to your chain`} />
+// use LangChain / OpenAI / Anthropic normally — traces appear here`} />
       </div>
     </div>
   );

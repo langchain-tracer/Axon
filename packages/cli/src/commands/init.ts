@@ -39,113 +39,25 @@ export async function initProject(options: InitOptions) {
 
     // Create example integration file
     const examplePath = join(agentTraceDir, 'example-integration.js');
-    const exampleCode = `// Example: How to integrate Agent Trace with your LangChain agents
-import { createAutoTracer } from '@axon-ai/langchain-tracer';
+    const exampleCode = `// Example: How to send traces to Axon
+//
+// Axon is OTLP-native — point any standard OpenTelemetry instrumentation at
+// its ingest endpoint and traces show up in the dashboard automatically.
+// No Axon-specific SDK required.
 
-// Create a tracer instance (auto-detects project configuration)
-const tracer = createAutoTracer();
+// Option 1: OpenLLMetry (auto-instruments LangChain / OpenAI / Anthropic / LlamaIndex)
+import * as traceloop from '@traceloop/node-server-sdk';
 
-// Example 1: Basic LLM usage
-import { ChatOpenAI } from '@langchain/openai';
-
-const model = new ChatOpenAI({
-  modelName: 'gpt-3.5-turbo',
-  temperature: 0,
-  callbacks: [tracer] // Add the tracer as a callback
+traceloop.initialize({
+  baseUrl: 'http://localhost:4000',
 });
 
-// Example 2: Agent with tools
-import { AgentExecutor, createOpenAIFunctionsAgent } from 'langchain/agents';
-import { DynamicTool } from '@langchain/core/tools';
+// Now use LangChain, the OpenAI SDK, etc. as you normally would —
+// traces appear in the Axon dashboard as your agent runs.
 
-// Create some example tools
-const searchTool = new DynamicTool({
-  name: 'search',
-  description: 'Search for information online',
-  func: async (query) => {
-    // Your search implementation
-    return \`Search results for: \${query}\`;
-  }
-});
-
-const calculatorTool = new DynamicTool({
-  name: 'calculator',
-  description: 'Perform mathematical calculations',
-  func: async (expression) => {
-    try {
-      return eval(expression).toString();
-    } catch (error) {
-      return 'Invalid expression';
-    }
-  }
-});
-
-// Create agent
-const agent = await createOpenAIFunctionsAgent({
-  llm: model,
-  tools: [searchTool, calculatorTool],
-  prompt: \`You are a helpful assistant with access to search and calculator tools.
-Use these tools when needed to answer questions accurately.
-
-Available tools:
-- search: Search for information online
-- calculator: Perform mathematical calculations
-
-Always explain your reasoning and show your work.\`
-});
-
-// Create agent executor
-const agentExecutor = new AgentExecutor({
-  agent,
-  tools: [searchTool, calculatorTool],
-  callbacks: [tracer], // Add tracer to executor
-  verbose: true
-});
-
-// Example 3: Chain usage
-import { LLMChain } from 'langchain/chains';
-import { PromptTemplate } from '@langchain/core/prompts';
-
-const prompt = PromptTemplate.fromTemplate(\`
-You are a helpful assistant. Answer the following question:
-
-Question: {question}
-
-Answer:\`);
-
-const chain = new LLMChain({
-  llm: model,
-  prompt: prompt,
-  callbacks: [tracer] // Add tracer to chain
-});
-
-// Example usage
-async function runExample() {
-  try {
-    // Run the agent
-    const result = await agentExecutor.invoke({
-      input: "What is 15 * 23? Then search for information about the result."
-    });
-    
-    console.log('Agent result:', result);
-    
-    // Run the chain
-    const chainResult = await chain.invoke({
-      question: "What is the capital of France?"
-    });
-    
-    console.log('Chain result:', chainResult);
-    
-  } catch (error) {
-    console.error('Error:', error);
-  } finally {
-    // Cleanup
-    await tracer.cleanup();
-  }
-}
-
-// Uncomment to run the example
-// runExample();
+// Option 2: a raw OpenTelemetry SDK
+// Set OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4000 and configure an
+// OTLP HTTP/JSON or HTTP/protobuf exporter as usual.
 
 console.log('Axon integration example created!');
 console.log('Edit this file to match your agent setup.');
@@ -178,10 +90,9 @@ console.log('Make sure to start the dashboard with: axon-ai start');
     console.log(chalk.blue(`📝 Example: ${examplePath}`));
 
     console.log(chalk.yellow('\n📋 Next steps:'));
-    console.log(chalk.gray('1. Install the LangChain tracer: npm install @axon-ai/langchain-tracer'));
-    console.log(chalk.gray('2. Add the tracer to your agents (see example file)'));
-    console.log(chalk.gray('3. Start the dashboard: axon-ai start'));
-    console.log(chalk.gray('4. Run your agents and watch them in real-time!'));
+    console.log(chalk.gray('1. Point OpenTelemetry instrumentation at Axon (see example file)'));
+    console.log(chalk.gray('2. Start the dashboard: axon-ai start'));
+    console.log(chalk.gray('3. Run your agents and watch them in real-time!'));
 
     if (options.autoStart) {
       console.log(chalk.yellow('\n🚀 Auto-starting dashboard...'));
