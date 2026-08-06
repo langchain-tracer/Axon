@@ -13,12 +13,14 @@ import { createServer } from "http";
 import cors from "cors";
 import dotenv from "dotenv";
 
+import { db } from "./database/connection.js";
 import { initializeSchema } from "./database/schema.js";
 import { createOtlpTraceHandler } from "./otel/otlp-receiver.js";
 import type { IngestResult } from "./otel/span-transformer.js";
 import { tracesRouter } from "./api/traces.js";
-import { sseHandler, sseTraceCreated, sseTraceUpdated } from "./sse.js";
+import { sseHandler, sseTraceCreated, sseTraceUpdated, closeAllConnections } from "./sse.js";
 import { mountDashboard } from "./static.js";
+import { logger } from "./utils/logger.js";
 
 dotenv.config();
 initializeSchema();
@@ -77,5 +79,27 @@ httpServer.listen(PORT, HOST, () => {
   }
   console.log("✅ Axon ready\n");
 });
+
+let shuttingDown = false;
+
+function shutdown(signal: string): void {
+  if (shuttingDown) return;
+  shuttingDown = true;
+
+  logger.info(`Received ${signal}, shutting down gracefully...`);
+
+  // Stop accepting new connections. Keep-alive SSE clients hold this open
+  // until they're ended below, so the callback fires once that's done.
+  httpServer.close(() => {
+    db.close();
+    logger.info("Axon shut down");
+    process.exit(0);
+  });
+
+  closeAllConnections();
+}
+
+process.on("SIGINT", () => shutdown("SIGINT"));
+process.on("SIGTERM", () => shutdown("SIGTERM"));
 
 export { app, httpServer };

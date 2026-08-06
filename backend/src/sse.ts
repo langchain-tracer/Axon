@@ -28,6 +28,14 @@ export function sseTraceUpdated(traceId: string): void {
   broadcast("trace_updated", { traceId, timestamp: Date.now() });
 }
 
+/** End every open SSE connection and clear their heartbeat intervals. */
+export function closeAllConnections(): void {
+  for (const hb of heartbeats.values()) clearInterval(hb);
+  heartbeats.clear();
+  for (const res of clients) res.end();
+  clients.clear();
+}
+
 /** Express handler for GET /api/events. */
 export function sseHandler(req: Request, res: Response): void {
   res.setHeader("Content-Type", "text/event-stream");
