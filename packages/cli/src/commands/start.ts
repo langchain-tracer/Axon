@@ -168,15 +168,28 @@ function stopServer(): Promise<void> {
   serverProcess = null;
   if (!proc) return Promise.resolve();
 
+  // Already exited (e.g. startServer()'s own 'exit' listener rejected before
+  // we got here) — a listener registered now would never fire.
+  if (proc.exitCode !== null || proc.signalCode !== null) return Promise.resolve();
+
   return new Promise((resolve) => {
+    const finish = () => {
+      clearTimeout(escalate);
+      resolve();
+    };
+
     const escalate = setTimeout(() => {
       proc.kill('SIGKILL');
     }, 5000);
 
-    proc.once('exit', () => {
-      clearTimeout(escalate);
-      resolve();
-    });
+    proc.once('exit', finish);
+
+    // Guard the race between the check above and this listener attaching.
+    if (proc.exitCode !== null || proc.signalCode !== null) {
+      proc.removeListener('exit', finish);
+      finish();
+      return;
+    }
 
     proc.kill('SIGTERM');
   });
