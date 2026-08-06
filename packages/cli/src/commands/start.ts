@@ -104,9 +104,12 @@ export async function startDashboard(options: StartOptions) {
       });
     }
 
-    const shutdown = () => {
+    let shuttingDown = false;
+    const shutdown = async () => {
+      if (shuttingDown) return;
+      shuttingDown = true;
       console.log(chalk.yellow('\n🛑 Stopping Axon...'));
-      stopServer();
+      await stopServer();
       process.exit(0);
     };
     process.on('SIGINT', shutdown);
@@ -116,7 +119,7 @@ export async function startDashboard(options: StartOptions) {
     await new Promise(() => {});
   } catch (error) {
     spinner.fail('Failed to start Axon');
-    stopServer();
+    await stopServer();
     throw error;
   }
 }
@@ -155,11 +158,26 @@ function startServer(
   });
 }
 
-function stopServer(): void {
-  if (!serverProcess) return;
-  serverProcess.kill('SIGTERM');
-  setTimeout(() => {
-    if (serverProcess && !serverProcess.killed) serverProcess.kill('SIGKILL');
-  }, 5000);
+/**
+ * Send SIGTERM and wait for the child to actually exit, escalating to
+ * SIGKILL only if it hasn't exited within the timeout. Resolves once the
+ * child is confirmed dead so callers can exit the parent safely afterward.
+ */
+function stopServer(): Promise<void> {
+  const proc = serverProcess;
   serverProcess = null;
+  if (!proc) return Promise.resolve();
+
+  return new Promise((resolve) => {
+    const escalate = setTimeout(() => {
+      proc.kill('SIGKILL');
+    }, 5000);
+
+    proc.once('exit', () => {
+      clearTimeout(escalate);
+      resolve();
+    });
+
+    proc.kill('SIGTERM');
+  });
 }
