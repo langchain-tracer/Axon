@@ -72,7 +72,8 @@ the process holding `4000`.
 
 ## Migrating from the old tracer packages
 
-`@axon-ai/langchain-tracer` and `@axon-ai/openai-tracer` are **deprecated**. Use
+`@axon-ai/langchain-tracer` and `@axon-ai/openai-tracer` have been **removed** —
+they connected via Socket.IO, which the OTLP-native backend never supported. Use
 standard OTEL instrumentation (OpenLLMetry / OpenInference) pointed at
 `http://localhost:4000` instead.
 

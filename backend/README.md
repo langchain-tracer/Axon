@@ -3,7 +3,7 @@
 [![npm version](https://img.shields.io/npm/v/@axon-ai/backend.svg)](https://www.npmjs.com/package/@axon-ai/backend)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
-The `@axon-ai/backend` package serves as the core data processing and storage component for the Axon developer tool. It receives real-time tracing data from your LangChain applications (via `@axon-ai/langchain-tracer`), stores it in a local SQLite database, and serves this data to the `@axon-ai/dashboard` for visualization.
+The `@axon-ai/backend` package serves as the core data processing and storage component for the Axon developer tool. It receives real-time tracing data from your instrumented applications via standard OpenTelemetry (OTLP), stores it in a local SQLite database, and serves this data to the `@axon-ai/dashboard` for visualization.
 
 This backend is designed to run locally alongside your development environment, providing a private and efficient way to monitor and debug your AI agents and chains without sending sensitive data to external services.
 
