@@ -48,6 +48,17 @@ describe("spanToNode", () => {
     expect(data.raw.attributes["gen_ai.request.model"]).toBe("gpt-4o");
   });
 
+  it("estimates Haiku 3 only when the span has no reported cost", () => {
+    const attributes = [
+      attr("gen_ai.request.model", str("claude-3-haiku-20240307")),
+      attr("gen_ai.usage.input_tokens", int("200000")),
+      attr("gen_ai.usage.output_tokens", int("40000")),
+    ];
+    expect(spanToNode(makeSpan({ attributes }), {}).node.cost).toBeCloseTo(0.1, 6);
+    const reported = attr("gen_ai.usage.cost", { doubleValue: 0 });
+    expect(spanToNode(makeSpan({ attributes: [...attributes, reported] }), {}).node.cost).toBe(0);
+  });
+
   it("classifies a tool span and records its parent", () => {
     const span = makeSpan({
       name: "search",

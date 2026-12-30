@@ -25,10 +25,11 @@ const TABLE: Array<{ match: RegExp; price: Price }> = [
   { match: /o1-mini|o3-mini|o4-mini/, price: { input: 1.1, output: 4.4 } },
   { match: /\bo1\b|\bo3\b/, price: { input: 15, output: 60 } },
   // Anthropic
-  { match: /claude.*3[.-]5[.-]?haiku|claude.*haiku/, price: { input: 0.8, output: 4 } },
+  { match: /claude[.-]3[.-]haiku\b/, price: { input: 0.25, output: 1.25 } },
+  { match: /claude-haiku-4[.-]5\b/, price: { input: 1, output: 5 } },
+  { match: /claude.*haiku/, price: { input: 0.8, output: 4 } },
   { match: /claude.*3[.-]?opus|claude.*opus/, price: { input: 15, output: 75 } },
   { match: /claude.*sonnet|claude.*3[.-]7|claude.*3[.-]5/, price: { input: 3, output: 15 } },
-  { match: /claude.*3[.-]?haiku/, price: { input: 0.25, output: 1.25 } },
   // Google Gemini
   { match: /gemini.*flash/, price: { input: 0.075, output: 0.3 } },
   { match: /gemini.*pro|gemini/, price: { input: 1.25, output: 5 } },
